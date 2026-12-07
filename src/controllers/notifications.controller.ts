@@ -121,11 +121,38 @@ export async function testWhatsApp(_req: Request, res: Response) {
 
 /* ---- linked WhatsApp number (QR / pairing code) ---- */
 
+/**
+ * A linked number keeps a WhatsApp Web session open all the time and saves
+ * it to disk. Serverless hosting (Vercel) has neither, so it is refused there
+ * with an explanation instead of failing on the read-only disk.
+ */
+const linkSupported = !env.isVercel;
+const LINK_UNSUPPORTED =
+  "Linking a WhatsApp number by QR code needs an always-on server. This app runs on Vercel, so use the WhatsApp Cloud API (WHATSAPP_PROVIDER=cloud) or host the backend on an always-on server.";
+
+function linkPayload() {
+  return {
+    provider: env.whatsapp.provider,
+    supported: linkSupported,
+    ...(linkSupported
+      ? linkStatus()
+      : {
+          status: "DISCONNECTED",
+          qr: null,
+          pairingCode: null,
+          phone: null,
+          name: null,
+          error: null,
+        }),
+  };
+}
+
 export function whatsappLinkStatus(_req: Request, res: Response) {
-  res.json({ provider: env.whatsapp.provider, ...linkStatus() });
+  res.json(linkPayload());
 }
 
 export async function whatsappLinkConnect(req: Request, res: Response) {
+  if (!linkSupported) throw badRequest(LINK_UNSUPPORTED);
   if (env.whatsapp.provider !== "linked")
     throw badRequest("WhatsApp uses the Cloud API on this server");
   // Non-blocking: the QR arrives a moment later through the status endpoint.
@@ -136,6 +163,7 @@ export async function whatsappLinkConnect(req: Request, res: Response) {
 }
 
 export async function whatsappLinkCode(req: Request, res: Response) {
+  if (!linkSupported) throw badRequest(LINK_UNSUPPORTED);
   if (env.whatsapp.provider !== "linked")
     throw badRequest("WhatsApp uses the Cloud API on this server");
   const phone = normalizeWhatsAppNumber(
@@ -158,7 +186,7 @@ export async function whatsappLinkCode(req: Request, res: Response) {
 }
 
 export async function whatsappLinkDisconnect(_req: Request, res: Response) {
-  await disconnectLink();
+  if (linkSupported) await disconnectLink();
   res.json({ provider: env.whatsapp.provider, ...linkStatus() });
 }
 
