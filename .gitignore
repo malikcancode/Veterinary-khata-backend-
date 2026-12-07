@@ -24,3 +24,6 @@ uploads/
 Thumbs.db
 .idea/
 .vscode/
+
+# Vercel CLI
+.vercel/
