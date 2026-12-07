@@ -10,6 +10,30 @@ function required(name: string, fallback?: string): string {
   return value;
 }
 
+/** CLOUDINARY_URL=cloudinary://<key>:<secret>@<cloud> or the three parts. */
+function cloudinaryConfig() {
+  let cloudName = process.env.CLOUDINARY_CLOUD_NAME ?? "";
+  let apiKey = process.env.CLOUDINARY_API_KEY ?? "";
+  let apiSecret = process.env.CLOUDINARY_API_SECRET ?? "";
+  const url = process.env.CLOUDINARY_URL;
+  if (url) {
+    try {
+      const u = new URL(url);
+      cloudName ||= u.hostname;
+      apiKey ||= decodeURIComponent(u.username);
+      apiSecret ||= decodeURIComponent(u.password);
+    } catch {
+      /* ignore a malformed URL; the parts above still apply */
+    }
+  }
+  return {
+    cloudName,
+    apiKey,
+    apiSecret,
+    folder: process.env.CLOUDINARY_FOLDER ?? "veterinary-khata/animals",
+  };
+}
+
 const nodeEnv = process.env.NODE_ENV ?? "development";
 const isProduction = nodeEnv === "production";
 
@@ -85,6 +109,10 @@ export const env = {
     template: process.env.WHATSAPP_TEMPLATE ?? "farm_reminder",
     templateLanguage: process.env.WHATSAPP_TEMPLATE_LANG ?? "en",
   },
+
+  // Photo storage. Set these (or CLOUDINARY_URL) to keep photos on Cloudinary;
+  // otherwise they are saved to UPLOAD_DIR on the server's disk.
+  cloudinary: cloudinaryConfig(),
 
   /** Vercel Cron sends it as "Authorization: Bearer <secret>". */
   cronSecret: process.env.CRON_SECRET ?? "",

@@ -1,17 +1,18 @@
-import { existsSync } from "node:fs";
-import { rm } from "node:fs/promises";
-import path from "node:path";
 import makeWASocket, {
   Browsers,
   DisconnectReason,
   fetchLatestBaileysVersion,
   makeCacheableSignalKeyStore,
-  useMultiFileAuthState,
   type WASocket,
 } from "@whiskeysockets/baileys";
 import pino from "pino";
 import QRCode from "qrcode";
 import { env } from "../config/env.js";
+import {
+  clearSavedLogin,
+  hasSavedLogin,
+  useMongoAuthState,
+} from "./whatsapp-auth.store.js";
 
 /**
  * One linked WhatsApp account (like WhatsApp Web) used to send the farm's
@@ -50,9 +51,6 @@ const state: LinkState = {
   name: null,
   error: null,
 };
-
-const sessionDir = () => path.resolve(env.whatsapp.sessionDir);
-const hasSavedLogin = () => existsSync(path.join(sessionDir(), "creds.json"));
 
 export function linkStatus(): LinkState {
   return { ...state };
@@ -99,7 +97,8 @@ async function latestVersion() {
 async function open() {
   closeSocket();
   set({ status: "INITIALIZING", qr: null, pairingCode: null, error: null });
-  const { state: auth, saveCreds } = await useMultiFileAuthState(sessionDir());
+  // The login lives in MongoDB, so it survives redeploys (no disk needed).
+  const { state: auth, saveCreds } = await useMongoAuthState();
   const version = await latestVersion();
 
   const socket = makeWASocket({
@@ -172,7 +171,7 @@ async function open() {
       clearWatchdog();
       if (code === DisconnectReason.loggedOut) {
         // Unlinked from the phone: forget the saved login.
-        await rm(sessionDir(), { recursive: true, force: true });
+        await clearSavedLogin();
         set({
           status: "DISCONNECTED",
           phone: null,
@@ -181,7 +180,10 @@ async function open() {
           pairingCode: null,
           error: "Logged out from the phone.",
         });
-      } else if (code === DisconnectReason.restartRequired || hasSavedLogin()) {
+      } else if (
+        code === DisconnectReason.restartRequired ||
+        (await hasSavedLogin())
+      ) {
         // 515 right after linking is normal; a dropped linked session also reconnects.
         setTimeout(
           () => void connectLink().catch(() => undefined),
@@ -210,8 +212,7 @@ export async function connectLink(force = false) {
   )
     return;
   if (starting) return starting;
-  if (force && !hasSavedLogin())
-    await rm(sessionDir(), { recursive: true, force: true });
+  if (force && !(await hasSavedLogin())) await clearSavedLogin();
   starting = open()
     .catch((error: unknown) => {
       closeSocket();
@@ -225,7 +226,7 @@ export async function connectLink(force = false) {
 
 /** 8-character code to type in WhatsApp → Linked devices → Link with phone number. */
 export async function requestLinkCode(phoneDigits: string) {
-  if (hasSavedLogin() && state.status === "CONNECTED")
+  if (state.status === "CONNECTED" && (await hasSavedLogin()))
     throw new Error("A WhatsApp number is already linked");
   await connectLink(true);
   if (!sock) throw new Error(state.error ?? "Could not start WhatsApp");
@@ -255,7 +256,7 @@ export async function disconnectLink() {
     }
   }
   closeSocket();
-  await rm(sessionDir(), { recursive: true, force: true });
+  await clearSavedLogin();
   set({
     status: "DISCONNECTED",
     qr: null,
@@ -268,7 +269,7 @@ export async function disconnectLink() {
 
 /** Brings a previously linked account back online after a restart. */
 export async function restoreLink() {
-  if (env.whatsapp.provider === "linked" && hasSavedLogin())
+  if (env.whatsapp.provider === "linked" && (await hasSavedLogin()))
     await connectLink();
 }
 
