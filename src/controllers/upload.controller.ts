@@ -7,7 +7,12 @@ import { env } from "../config/env.js";
 import { badRequest } from "../utils/http-error.js";
 
 export const uploadRoot = path.resolve(env.uploadDir);
-fs.mkdirSync(uploadRoot, { recursive: true });
+try {
+  fs.mkdirSync(uploadRoot, { recursive: true });
+} catch (error) {
+  // Never let a read-only disk stop the API from starting.
+  console.warn("Upload folder unavailable:", (error as Error).message);
+}
 
 const ALLOWED: Record<string, string> = {
   "image/jpeg": ".jpg",
@@ -17,7 +22,9 @@ const ALLOWED: Record<string, string> = {
 
 export const photoUpload = multer({
   storage: multer.diskStorage({
-    destination: uploadRoot,
+    destination: (_req, _file, cb) => {
+      fs.mkdir(uploadRoot, { recursive: true }, (error) => cb(error, uploadRoot));
+    },
     filename: (_req, file, cb) => cb(null, `${crypto.randomUUID()}${ALLOWED[file.mimetype] ?? ""}`),
   }),
   limits: { fileSize: env.maxUploadMb * 1024 * 1024, files: 1 },

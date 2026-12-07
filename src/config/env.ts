@@ -1,4 +1,6 @@
 import "dotenv/config";
+import os from "node:os";
+import path from "node:path";
 
 function required(name: string, fallback?: string): string {
   const value = process.env[name] ?? fallback;
@@ -11,17 +13,25 @@ function required(name: string, fallback?: string): string {
 const nodeEnv = process.env.NODE_ENV ?? "development";
 const isProduction = nodeEnv === "production";
 
+const isVercel = Boolean(process.env.VERCEL);
+
 const jwtSecret =
   process.env.JWT_SECRET ?? (isProduction ? "" : "dev-only-change-me");
-if (isProduction && jwtSecret.length < 32) {
-  throw new Error(
-    "JWT_SECRET must be set to at least 32 characters in production",
-  );
-}
+/**
+ * Set-up problems are reported on each request (and by /api/healthz) rather
+ * than thrown here: a throw at import time takes the whole serverless
+ * function down with a bare 500.
+ */
+const configError =
+  isProduction && jwtSecret.length < 32
+    ? "JWT_SECRET must be set to at least 32 characters in production"
+    : "";
 
 export const env = {
   nodeEnv,
   isProduction,
+  isVercel,
+  configError,
   port: Number(process.env.PORT) || 5000,
   mongoUri: required("MONGODB_URI", "mongodb://127.0.0.1:27017/vet"),
   clientOrigins: (process.env.CLIENT_ORIGIN ?? "http://localhost:3000")
@@ -41,7 +51,10 @@ export const env = {
   adminPassword: process.env.ADMIN_PASSWORD ?? "admin@123",
   adminName: process.env.ADMIN_NAME ?? "Farm Owner",
 
-  uploadDir: process.env.UPLOAD_DIR ?? "uploads",
+  // Vercel's disk is read-only except /tmp (and /tmp is not kept between runs).
+  uploadDir:
+    process.env.UPLOAD_DIR ??
+    (isVercel ? path.join(os.tmpdir(), "uploads") : "uploads"),
   maxUploadMb: Number(process.env.MAX_UPLOAD_MB) || 5,
 
   smtp: {
@@ -79,7 +92,7 @@ export const env = {
   schedulerEnabled:
     process.env.SCHEDULER_ENABLED === "true"
       ? true
-      : process.env.SCHEDULER_ENABLED === "false" || process.env.VERCEL
+      : process.env.SCHEDULER_ENABLED === "false" || isVercel
         ? false
         : true,
 };
