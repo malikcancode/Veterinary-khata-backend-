@@ -86,6 +86,9 @@ export const env = {
     templateLanguage: process.env.WHATSAPP_TEMPLATE_LANG ?? "en",
   },
 
+  /** Vercel Cron sends it as "Authorization: Bearer <secret>". */
+  cronSecret: process.env.CRON_SECRET ?? "",
+
   schedulerIntervalMinutes:
     Number(process.env.SCHEDULER_INTERVAL_MINUTES) || 15,
   // Vercel is serverless — interval jobs do not stay running between requests.

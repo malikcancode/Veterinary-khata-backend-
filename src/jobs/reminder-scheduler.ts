@@ -1,4 +1,5 @@
 import { Reminder } from "../models/Reminder.js";
+import { Settings } from "../models/Settings.js";
 import { addDays, diffDays, formatDay, todayInZone } from "../utils/dates.js";
 import {
   notify,
@@ -160,11 +161,42 @@ export async function runReminderStages(now = new Date()) {
   }
 }
 
+/**
+ * Runs the reminder check unless one ran within `maxAgeMs`. The claim is a
+ * single atomic update, so parallel serverless instances never both run it.
+ * Used as a catch-up when the app is opened, in case a cron run was missed.
+ */
+export async function runIfDue(maxAgeMs: number, now = new Date()) {
+  const cutoff = new Date(now.getTime() - maxAgeMs);
+  const claimed = await Settings.findOneAndUpdate(
+    {
+      key: "farm",
+      $or: [
+        { lastReminderRunAt: { $exists: false } },
+        { lastReminderRunAt: null },
+        { lastReminderRunAt: { $lt: cutoff } },
+      ],
+    },
+    { $set: { lastReminderRunAt: now } },
+  ).select("_id");
+  if (!claimed) return null;
+  return runReminderStages(now);
+}
+
+/** Always runs (cron, manual check) and records the time. */
+export async function runNow(now = new Date()) {
+  await Settings.updateOne(
+    { key: "farm" },
+    { $set: { lastReminderRunAt: now } },
+  );
+  return runReminderStages(now);
+}
+
 let timer: NodeJS.Timeout | null = null;
 
 export function startReminderScheduler(intervalMinutes: number) {
   const tick = () =>
-    runReminderStages().catch((error) =>
+    runNow().catch((error) =>
       console.error("Reminder scheduler failed", error),
     );
   void tick();

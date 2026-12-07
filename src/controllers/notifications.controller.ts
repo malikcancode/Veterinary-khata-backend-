@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import { env } from "../config/env.js";
-import { runReminderStages } from "../jobs/reminder-scheduler.js";
+import { runNow } from "../jobs/reminder-scheduler.js";
 import { Notification } from "../models/Notification.js";
 import { PushSubscriptionModel } from "../models/PushSubscription.js";
 import {
@@ -163,5 +163,5 @@ export async function whatsappLinkDisconnect(_req: Request, res: Response) {
 }
 
 export async function runCheck(_req: Request, res: Response) {
-  res.json(await runReminderStages());
+  res.json(await runNow());
 }

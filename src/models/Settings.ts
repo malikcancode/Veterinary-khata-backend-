@@ -106,6 +106,8 @@ const settingsSchema = new Schema(
     },
     /** Digits with country code, e.g. 923001234567. */
     whatsappNumber: { type: String, trim: true, default: "" },
+    /** When the reminder check last ran (cron, timer or catch-up). */
+    lastReminderRunAt: { type: Date },
   },
   { timestamps: true },
 );

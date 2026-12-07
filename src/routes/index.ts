@@ -8,6 +8,7 @@ import { exportCsv } from "../controllers/export.controller.js";
 import * as health from "../controllers/health.controller.js";
 import * as milk from "../controllers/milk.controller.js";
 import * as notifications from "../controllers/notifications.controller.js";
+import { catchUpReminders, cronReminders } from "../controllers/cron.controller.js";
 import * as reminders from "../controllers/reminders.controller.js";
 import * as reports from "../controllers/reports.controller.js";
 import * as settings from "../controllers/settings.controller.js";
@@ -36,9 +37,12 @@ const loginLimiter = rateLimit({
 /* ---------- public ---------- */
 api.post("/auth/login", loginLimiter, validateBody(s.loginSchema), auth.login);
 api.post("/auth/logout", auth.logout);
+// Scheduled alerts; protected by CRON_SECRET instead of a session.
+api.get("/cron/reminders", cronReminders);
 
 /* ---------- everything below requires a session ---------- */
 api.use(requireAuth);
+api.use(catchUpReminders);
 
 api.get("/auth/me", auth.me);
 api.post(
