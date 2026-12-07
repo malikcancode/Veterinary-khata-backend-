@@ -75,5 +75,11 @@ export const env = {
 
   schedulerIntervalMinutes:
     Number(process.env.SCHEDULER_INTERVAL_MINUTES) || 15,
-  schedulerEnabled: process.env.SCHEDULER_ENABLED !== "false",
+  // Vercel is serverless — interval jobs do not stay running between requests.
+  schedulerEnabled:
+    process.env.SCHEDULER_ENABLED === "true"
+      ? true
+      : process.env.SCHEDULER_ENABLED === "false" || process.env.VERCEL
+        ? false
+        : true,
 };
