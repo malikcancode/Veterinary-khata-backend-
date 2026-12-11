@@ -22,7 +22,7 @@ async function present() {
     server: {
       emailConfigured: emailConfigured(),
       pushConfigured: pushConfigured(),
-      whatsappConfigured: whatsappConfigured(),
+      whatsappConfigured: await whatsappConfigured(),
       whatsappProvider: env.whatsapp.provider,
     },
   };

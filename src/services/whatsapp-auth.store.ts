@@ -98,7 +98,74 @@ export async function hasSavedLogin() {
   return Boolean(creds?.me?.id);
 }
 
+/** Linked number and name from the saved login, or null when none. */
+export async function savedLoginInfo() {
+  const creds = await read<AuthenticationCreds>(CREDS);
+  const id = creds?.me?.id;
+  if (!id) return null;
+  return {
+    phone: id.split(":")[0]?.split("@")[0] || null,
+    name: creds?.me?.name ?? null,
+  };
+}
+
 /** Forgets the linked login completely. */
 export async function clearSavedLogin() {
   await WaAuth.deleteMany({});
+}
+
+/* ---- linking progress, shared between serverless instances ---- */
+
+/**
+ * On Vercel the request that starts linking and the requests that poll for
+ * the QR can run on different instances, so the progress lives here.
+ * `attempt` names the current try; a newer try or a cancel replaces it.
+ */
+export type SharedLinkState = {
+  attempt: string;
+  status: string;
+  qr: string | null;
+  pairingCode: string | null;
+  error: string | null;
+  updatedAt: Date;
+};
+
+const waLinkSchema = new Schema(
+  {
+    _id: { type: String, required: true },
+    attempt: { type: String, required: true },
+    status: { type: String, required: true },
+    qr: { type: String, default: null },
+    pairingCode: { type: String, default: null },
+    error: { type: String, default: null },
+  },
+  { versionKey: false, timestamps: { createdAt: false, updatedAt: true } },
+);
+const WaLinkState = model("WaLinkState", waLinkSchema, "whatsapp_link_state");
+const LINK_STATE = "state";
+
+export async function readLinkState(): Promise<SharedLinkState | null> {
+  return WaLinkState.findById(LINK_STATE).lean<SharedLinkState>();
+}
+
+/** Starts a new linking try, replacing any earlier one. */
+export async function beginLinkState(attempt: string) {
+  await WaLinkState.replaceOne(
+    { _id: LINK_STATE },
+    { attempt, status: "INITIALIZING", qr: null, pairingCode: null, error: null },
+    { upsert: true },
+  );
+}
+
+/** Updates the try's progress; ignored once a newer try or a cancel replaced it. */
+export async function updateLinkState(
+  attempt: string,
+  patch: Partial<Omit<SharedLinkState, "attempt" | "updatedAt">>,
+) {
+  await WaLinkState.updateOne({ _id: LINK_STATE, attempt }, { $set: patch });
+}
+
+/** Cancels any linking try in progress. */
+export async function resetLinkState() {
+  await WaLinkState.deleteOne({ _id: LINK_STATE });
 }

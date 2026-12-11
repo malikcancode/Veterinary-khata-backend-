@@ -1,5 +1,5 @@
 import { env } from "../config/env.js";
-import { linkConnected, sendLinkedText } from "./whatsapp-link.service.js";
+import { linkReady, sendLinkedText } from "./whatsapp-link.service.js";
 
 /**
  * WhatsApp via Meta's official WhatsApp Business Cloud API.
@@ -14,11 +14,9 @@ function cloudConfigured() {
   );
 }
 
-/** Ready to send: Cloud API keys set, or a linked number online. */
-export function whatsappConfigured() {
-  return env.whatsapp.provider === "cloud"
-    ? cloudConfigured()
-    : linkConnected();
+/** Ready to send: Cloud API keys set, or a linked number (saved, on Vercel). */
+export async function whatsappConfigured() {
+  return env.whatsapp.provider === "cloud" ? cloudConfigured() : linkReady();
 }
 
 /** Digits only, country code first (e.g. 923001234567), or "" when invalid. */

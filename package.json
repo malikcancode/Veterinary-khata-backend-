@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
-    "start": "node dist/server.js"
+    "start": "node dist/server.js",
+    "wa:link": "tsx src/scripts/wa-link.ts"
   },
   "dependencies": {
     "@vercel/functions": "^3.12.1",

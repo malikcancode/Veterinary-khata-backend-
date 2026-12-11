@@ -130,7 +130,7 @@ export async function runReminderStages(now = new Date()) {
     if (
       summary.length > 0 &&
       settings.notifications?.whatsapp &&
-      whatsappConfigured() &&
+      (await whatsappConfigured()) &&
       settings.whatsappNumber
     ) {
       try {

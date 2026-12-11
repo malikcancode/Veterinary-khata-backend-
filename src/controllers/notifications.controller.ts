@@ -20,7 +20,14 @@ import {
   disconnectLink,
   linkStatus,
   requestLinkCode,
+  serverlessLinkState,
+  startServerlessLink,
 } from "../services/whatsapp-link.service.js";
+import {
+  clearSavedLogin,
+  resetLinkState,
+} from "../services/whatsapp-auth.store.js";
+import { waitUntil } from "@vercel/functions";
 import { toApi } from "../utils/serialize.js";
 
 export async function listNotifications(req: Request, res: Response) {
@@ -122,39 +129,38 @@ export async function testWhatsApp(_req: Request, res: Response) {
 /* ---- linked WhatsApp number (QR / pairing code) ---- */
 
 /**
- * A linked number keeps a WhatsApp Web session open all the time and saves
- * it to disk. Serverless hosting (Vercel) has neither, so it is refused there
- * with an explanation instead of failing on the read-only disk.
+ * On an always-on server the session lives in this process. On Vercel each
+ * request is short, so linking runs in the background of one function
+ * (waitUntil) with its progress in MongoDB, and every send later connects
+ * briefly from the saved login.
  */
-const linkSupported = !env.isVercel;
-const LINK_UNSUPPORTED =
-  "Linking a WhatsApp number by QR code needs an always-on server. This app runs on Vercel, so use the WhatsApp Cloud API (WHATSAPP_PROVIDER=cloud) or host the backend on an always-on server.";
+const serverless = env.isVercel;
 
-function linkPayload() {
+async function linkPayload() {
   return {
     provider: env.whatsapp.provider,
-    supported: linkSupported,
-    ...(linkSupported
-      ? linkStatus()
-      : {
-          status: "DISCONNECTED",
-          qr: null,
-          pairingCode: null,
-          phone: null,
-          name: null,
-          error: null,
-        }),
+    supported: true,
+    ...(serverless ? await serverlessLinkState() : linkStatus()),
   };
 }
 
-export function whatsappLinkStatus(_req: Request, res: Response) {
-  res.json(linkPayload());
+export async function whatsappLinkStatus(_req: Request, res: Response) {
+  res.json(await linkPayload());
 }
 
 export async function whatsappLinkConnect(req: Request, res: Response) {
-  if (!linkSupported) throw badRequest(LINK_UNSUPPORTED);
   if (env.whatsapp.provider !== "linked")
     throw badRequest("WhatsApp uses the Cloud API on this server");
+  if (serverless) {
+    try {
+      const { done } = await startServerlessLink();
+      waitUntil(done); // keeps the function alive until the phone links
+    } catch (error) {
+      throw badRequest((error as Error).message);
+    }
+    res.json(await linkPayload());
+    return;
+  }
   // Non-blocking: the QR arrives a moment later through the status endpoint.
   void connectLink(
     (req.body as { force?: boolean } | undefined)?.force === true,
@@ -163,7 +169,6 @@ export async function whatsappLinkConnect(req: Request, res: Response) {
 }
 
 export async function whatsappLinkCode(req: Request, res: Response) {
-  if (!linkSupported) throw badRequest(LINK_UNSUPPORTED);
   if (env.whatsapp.provider !== "linked")
     throw badRequest("WhatsApp uses the Cloud API on this server");
   const phone = normalizeWhatsAppNumber(
@@ -173,6 +178,17 @@ export async function whatsappLinkCode(req: Request, res: Response) {
     throw badRequest(
       "Enter the sender number with country code, e.g. 92 300 1234567",
     );
+  if (serverless) {
+    let result: Awaited<ReturnType<typeof startServerlessLink>>;
+    try {
+      result = await startServerlessLink(phone);
+    } catch (error) {
+      throw badRequest((error as Error).message);
+    }
+    waitUntil(result.done);
+    res.json({ ...(await linkPayload()), pairingCode: result.pairingCode });
+    return;
+  }
   try {
     const code = await requestLinkCode(phone);
     res.json({
@@ -186,8 +202,16 @@ export async function whatsappLinkCode(req: Request, res: Response) {
 }
 
 export async function whatsappLinkDisconnect(_req: Request, res: Response) {
-  if (linkSupported) await disconnectLink();
-  res.json({ provider: env.whatsapp.provider, ...linkStatus() });
+  if (serverless) {
+    // Stops a linking try in progress and forgets the saved login. A linked
+    // phone also keeps the device listed until removed there
+    // (WhatsApp → Linked devices).
+    await resetLinkState();
+    await clearSavedLogin();
+  } else {
+    await disconnectLink();
+  }
+  res.json(await linkPayload());
 }
 
 export async function runCheck(_req: Request, res: Response) {
