@@ -106,6 +106,22 @@ const settingsSchema = new Schema(
     },
     /** Digits with country code, e.g. 923001234567. */
     whatsappNumber: { type: String, trim: true, default: "" },
+    /**
+     * Milk sale price per litre, as a history: each entry applies from its
+     * date until the next one, so a new price never rewrites past income.
+     */
+    milkPrices: {
+      type: [
+        new Schema(
+          {
+            from: { type: Date, required: true },
+            price: { type: Number, required: true, min: 0, max: 100_000 },
+          },
+          { _id: false },
+        ),
+      ],
+      default: [],
+    },
     /** When the reminder check last ran (cron, timer or catch-up). */
     lastReminderRunAt: { type: Date },
   },

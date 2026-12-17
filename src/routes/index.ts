@@ -7,6 +7,7 @@ import { getDashboard } from "../controllers/dashboard.controller.js";
 import { exportCsv } from "../controllers/export.controller.js";
 import * as health from "../controllers/health.controller.js";
 import * as milk from "../controllers/milk.controller.js";
+import * as finance from "../controllers/finance.controller.js";
 import * as notifications from "../controllers/notifications.controller.js";
 import { catchUpReminders, cronReminders } from "../controllers/cron.controller.js";
 import * as reminders from "../controllers/reminders.controller.js";
@@ -100,6 +101,26 @@ api.get("/milk/stats", validateQuery(s.milkStatsQuery), milk.milkStats);
 api.post("/milk", validateBody(s.upsertMilkSchema), milk.upsertMilk);
 api.post("/milk/bulk", validateBody(s.bulkMilkSchema), milk.bulkMilk);
 api.delete("/milk/:id", milk.deleteMilk);
+
+api.get(
+  "/finance/summary",
+  validateQuery(s.financeSummaryQuery),
+  finance.financeSummary,
+);
+// POST so a price set offline can wait in the app's sync queue.
+api.post(
+  "/finance/milk-price",
+  validateBody(s.milkPriceSchema),
+  finance.setMilkPrice,
+);
+api.get("/expenses", validateQuery(s.listExpensesQuery), finance.listExpenses);
+api.post("/expenses", validateBody(s.createExpenseSchema), finance.createExpense);
+api.patch(
+  "/expenses/:id",
+  validateBody(s.updateExpenseSchema),
+  finance.updateExpense,
+);
+api.delete("/expenses/:id", finance.deleteExpense);
 
 api.get(
   "/reminders",

@@ -314,3 +314,38 @@ export const pushSubscribeSchema = z.object({
 });
 
 export const pushUnsubscribeSchema = z.object({ endpoint: z.string().url() });
+
+/* ---------- income & expenses ---------- */
+const money = z.coerce.number().min(0, "Amount cannot be negative").max(100_000_000);
+
+export const createExpenseSchema = z.object({
+  date: day,
+  category: text(40).min(1, "Choose or type an expense type"),
+  amount: money.refine((v) => v > 0, "Enter an amount above 0"),
+  notes: text(300).optional(),
+  clientId,
+});
+
+export const updateExpenseSchema = createExpenseSchema
+  .omit({ clientId: true })
+  .partial();
+
+export const listExpensesQuery = z.object({
+  from: day.optional(),
+  to: day.optional(),
+  category: text(40).optional(),
+  page: z.coerce.number().int().min(1).optional(),
+  limit: z.coerce.number().int().min(1).max(500).optional(),
+});
+
+export const financeSummaryQuery = z.object({
+  from: day.optional(),
+  to: day.optional(),
+  group: z.enum(["day", "month"]).optional(),
+});
+
+export const milkPriceSchema = z.object({
+  price: z.coerce.number().min(0, "Price cannot be negative").max(100_000),
+  /** First day the price applies; defaults to today. */
+  from: day.optional(),
+});
